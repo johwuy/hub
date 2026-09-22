@@ -1,6 +1,6 @@
 ---
 title: "How Operating Systems Fundamentals Helped Me Investigate a Workflow Failure"
-description: "How operating systems fundamentals helped me reason about mutexes, deadlines, partial work, and failure amplification."
+description: "How familiar operating systems concepts gave me questions to ask while investigating an unfamiliar workflow system."
 date: "09/13/2026"
 draft: false
 ---
@@ -15,7 +15,7 @@ It did not explain why database usage kept climbing. It did not explain why thro
 
 ## Finding a starting point in systems fundamentals
 
-What helped me investigate was not prior experience with that workflow engine. It was the vocabulary I had built in CS 143A, my operating systems course.
+What helped me investigate was not prior experience with that workflow engine. It was the vocabulary I had built in the CS 143 series, my operating systems courses.
 
 Words like **mutex**, **scheduling**, **fairness**, **starvation**, **preemption**, **deadlock**, and **forward progress** gave me a way to ask better questions. Those questions moved the investigation from the visible bottleneck to a larger pattern: queueing, deadlines, partial progress, and recovery behavior may have been interacting in a way that amplified failure.
 
@@ -62,23 +62,22 @@ A waiting workflow could eventually acquire the lock and still have too little t
 
 ## The lock and the workflow had different lifetimes
 
-The lock and the workflow ran on different clocks:
+The lock and the workflow had separate time limits:
 
 | Lifetime | Limit | What happened when it ended |
 | --- | --- | --- |
-| Account-level lock | One hour | Another waiter could acquire the lock. |
-| Workflow | Three hours | The workflow timed out, potentially leaving partial work behind. |
+| Account-level lock | Roughly one hour | Another waiter could acquire the lock. |
+| Workflow | Roughly three hours | The workflow timed out, potentially leaving partial work behind. |
 
-I initially connected the lock timeout to **preemption** from operating systems. But there was a crucial difference:
+For example, suppose one workflow acquired the account lock and was still processing when its one-hour lock limit expired. Another workflow could then acquire the same lock, even though the first workflow had not reached its three-hour deadline. If the first workflow continued its protected operations, both could be working on the same billing account at once—the overlap the mutex was meant to prevent.
 
-- **Preemption:** the scheduler pauses a process so another can use the CPU.
-- **Lease expiration:** the right to hold a resource expires, but the old holder may keep running.
+This is **lease expiration**: permission to hold a resource ends, but the previous holder is not necessarily stopped. I initially connected the lock timeout to **preemption** from operating systems, where the scheduler pauses a process so another can use the CPU. Here, expiration alone did not pause the workflow.
 
 > **Losing permission to continue is not the same as being stopped.**
 
-Here, another workflow could acquire the expired lock while the previous holder continued executing. To protect the resource, the old holder needed to stop using it, or the resource needed to reject its operations.
+That gave me a question to investigate: what happens to the previous holder after it loses the lock? This showed me that the mutex was not reliably protecting the critical section: the previous holder could continue executing after another workflow acquired the lock. I stopped pursuing this as a root-cause lead because the temporary workaround the team had applied was to disable the mutexes.
 
-This mismatch was a lead, not proof of the cause. A senior developer explained that the configuration had worked for a long time and that the three-hour deadline was a generous buffer, not a calculated execution budget.
+A senior developer explained that the configuration had worked for a long time and that the three-hour deadline was a generous buffer, not a calculated execution budget.
 
 ## Waiting consumed the deadline
 
@@ -94,12 +93,14 @@ That became the beginning of the possible snowball effect:
 2. Longer waits left less time to complete work after acquiring the lock.
 3. Less execution time made a timeout after partial work more likely.
 
-This mattered during large backfills. A full-month finalization could process as many as 720 hours of usage, with activity calls performed for each hour. Even a small average cost per hour adds up quickly. At 15 seconds per hourly unit, 720 units take three hours before accounting for queueing, database slowdown, retries, variability, or overhead.
+### How a backfill could use the whole budget
+
+This mattered during large backfills. A full-month finalization could process as many as 720 hours of usage, with activity calls performed for each hour. Even a small average cost per hour adds up quickly. As an illustrative calculation, at 15 seconds per hourly unit, 720 units take three hours before accounting for queueing, database slowdown, retries, variability, or overhead.
 
 The system combined several reasonable-looking clocks into one risky budget:
 
 ```text
-workflow deadline
+time consumed from the workflow deadline
     = time waiting for the mutex
     + time performing the backfill
     + time lost to slower database operations
@@ -107,92 +108,51 @@ workflow deadline
 
 Under normal conditions, the workflow might complete. Under contention, queueing left less time for execution. Under database load, each unit of work took longer. A workflow that normally fit inside its deadline could cross that deadline in a degraded state.
 
-## A timeout was not a rollback
+## Retrying removed the work already done
 
-The three-hour timeout ended the workflow, but it did not behave like rolling back a database transaction. The workflow could leave partial progress behind.
+After waiting for the lock, a workflow could time out with its work only partially completed.
 
-That created a recovery question:
+### What the reset removed
 
-| Existing work | Recovery behavior |
-| --- | --- |
-| Wrong | Replace it and run again. |
-| Correct but incomplete | Resume from a checkpoint. |
+The three-hour timeout ended the workflow, but it did not behave like rolling back a database transaction. The workflow could leave partial progress behind. When the failed work was retried, however, the reset behavior removed all the work completed by that attempt and started over.
 
-Those two cases require different behavior. Treating them the same can turn recovery into repetition.
+There was no explicit retry policy on the workflow itself. The surrounding trigger and reset behavior allowed a later invocation to retry the failed work. That distinction mattered when I was tracing the code: the absence of a workflow retry policy did not mean failed work would never run again.
 
-From my reading of the code, the recovery path appeared not to distinguish cleanly enough between incorrect completed work and correct incomplete work. A later invocation could reset or repeat work that a previous invocation had already performed. Although there was no explicit retry policy on the workflow itself, the surrounding trigger and reset behavior could still create something that looked like a retry loop.
+### The cost of starting over
 
-This did not look like a classic deadlock. The workflows were not necessarily stuck forever in a cycle of waiting. The system was active. It was busy. But it struggled to make durable forward progress.
+The retry did not resume from the previous attempt's progress. It discarded that progress and required the database to do the work again. That made me look beyond whether another invocation could eventually produce the right result. I also needed to understand how much work repeated failures would force the system to redo.
 
-The pattern looked closer to livelock or a retry storm: lots of motion, little completion.
+This did not look like a classic deadlock. The system was active, but work could be performed, removed on retry, and performed again without the workflow reaching completion.
 
 ## The failure-amplification loop
 
-Once I connected timeouts to partial work and reset behavior, the high database usage and low throughput no longer seemed contradictory. They could be two outcomes of the same feedback loop.
+Once I connected waiting, timeouts, and the removal of previous work on retry, I could build a model that made the high database usage and low throughput less contradictory:
 
 ```mermaid
 flowchart TD
     A[Workflow waits for the account lock]
     B[Waiting consumes part of its deadline]
     C[Workflow times out after partial progress]
-    D[Next invocation resets or repeats work]
-    E[Repeated queries increase database load]
-    F[Database operations become slower]
-    G[More workflows exceed their deadlines]
+    D[Retry removes the previous attempt's work]
+    E[Work starts over]
+    F[Repeated work increases database load]
+    G[Database operations become slower]
+    H[More workflows time out]
 
-    A --> B --> C --> D --> E --> F --> G
-    G --> B
+    A --> B --> C --> D --> E --> F --> G --> H
+    H --> D
 ```
 
-This is the core idea I took away from the investigation:
+This remained a working hypothesis for how failure could amplify, not a proven root cause or an explanation of the original trigger. A missed deadline could lead to a retry that discarded previous progress. Starting over would add load to the database, slower operations could push more workflows past their deadlines, and those failures could create still more repeated work.
 
-> A system can fail not only because one component is slow, but because the recovery behavior creates more work for the slow component.
+The model gave me one explanation for how the database could remain extremely busy while useful throughput stayed low: the system may have been spending increasing amounts of capacity redoing work from earlier failed attempts rather than completing new work.
 
-One missed deadline can create recovery work. Recovery work increases load on a shared dependency. The dependency gets slower. More workflows miss their deadlines. The loop sustains itself.
+It also gave me a way to interpret the unsuccessful database scaling. More capacity provided room to operate, but it did not change how waiting consumed the deadline or how retries discarded progress. If this loop was occurring, repeated work could consume the new headroom while throughput remained low.
 
-That also explains why scaling the database did not necessarily solve the issue. More capacity raised the ceiling, but it did not change the queueing behavior, the workflow deadline, the lock lifetime, or the interpretation of partial work. If the system was repeating work, it could expand into the new headroom while throughput remained low.
+## What the class actually gave me
 
-## What systems fundamentals gave me
+The operating systems concepts did not give me the answer. They gave me familiar pieces inside an unfamiliar system.
 
-CS 143A did not hand me a ready-made answer. A durable distributed workflow is not the same thing as a set of processes scheduled by one operating system.
+I did not understand the whole workflow architecture when I began investigating it. But I understood mutual exclusion and scheduling. Those concepts gave me questions about ownership and waiting; the answers led me to lifetimes, deadlines, and what happened when failed work ran again. Each question helped me build outward from the part I recognized toward a useful model of the system.
 
-What the course gave me was a vocabulary for learning an unfamiliar system.
-
-- **Mutex:** ownership and mutual exclusion.
-- **Scheduling:** where fairness existed and whether waiters used aging.
-- **Preemption:** losing lock ownership versus actually stopping execution.
-- **Timeouts:** how the system's different clocks compared.
-- **Fault tolerance:** what happened to partial progress.
-- **Re-entrancy and idempotency:** whether running something again was actually safe.
-
-The concepts formed a chain:
-
-```mermaid
-flowchart LR
-    A[Vocabulary] --> B[Better questions]
-    B --> C[Code investigation]
-    C --> D[System model]
-    D --> E[Working hypothesis]
-```
-
-That was the valuable part. Systems fundamentals gave me a way to reason about software I had never seen before. They helped me move from naming the visible bottleneck to understanding the protocol around it.
-
-## Lessons I took away
-
-1. **A mutex is rarely the whole explanation.** It is part of a protocol involving ownership, waiting, expiration, and recovery. To understand a lock-related incident, I need to examine that entire protocol.
-
-2. **Timeout values cannot be evaluated independently.** A three-hour workflow timeout may sound generous until one hour can be spent waiting and the remaining work can itself require close to three hours.
-
-3. **Retrying is only safe when work is designed to be retried.** Idempotency, checkpointing, and the interpretation of partial state determine whether a new invocation is recovery or repetition.
-
-4. **Database utilization does not measure useful progress.** If the system is repeating discarded work, higher database usage can coexist with lower throughput.
-
-5. **Scaling cannot repair a feedback loop by itself.** More capacity can buy time, but if failures create more load, the system may eventually consume the new headroom too. The durable fix has to reduce amplification: preserve checkpoints, distinguish incomplete work from invalid work, align deadlines with worst-case execution time, and ensure expired lock holders cannot continue modifying protected state unchecked.
-
-## Conclusion
-
-I did not leave the investigation knowing the root cause. I left knowing how to ask better questions.
-
-The mutex stopped being merely "the bottleneck" and became part of a larger protocol involving ownership, scheduling, deadlines, partial progress, and recovery. That shift is what operating systems fundamentals gave me.
-
-They helped me see how a system could do more and more work while accomplishing less and less.
+That changed how I think about learning fundamentals. Their value extends beyond encountering the same textbook problem later. When I encounter a system I do not understand, they give me somewhere to start.
