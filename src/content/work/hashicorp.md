@@ -1,10 +1,11 @@
 ---
-company: "HashiCorp (IBM)"
-role: "Software Developer Intern, HCP Billing"
+company: "HashiCorp, an IBM Company"
+role: "Software Engineer Intern, HCP Billing"
 dateStart: "06/15/2026"
 dateEnd: "09/04/2026"
 ---
 
-- Designed and built Go gRPC endpoints to track contract orders and renewal history as part of a migration from an external system to an internal billing system, reducing third-party costs.
-- Migrated the contract schema from a one-to-one to a one-to-many relationship with billing accounts, using concurrent index builds and staged constraint validation to avoid locking a large production table.
-- Shipped the Contracts tab and add/edit modal in Ember, covered by 20+ acceptance and integration tests, and documented system findings and open scope in Jira for handoff.
+- Built Go gRPC endpoints managing contract orders, dates, and renewals for HCP Billing, powering migration of 300+ contracts from Salesforce to in-house contract management
+- Redesigned PostgreSQL schema from a one-to-one to one-to-many contract-to-billing-account relationship; shipped the migration with concurrent index builds and staged constraint validation, keeping tables writable throughout
+- Investigated Cadence billing workflow failures, identifying how mutex queueing, 3-hour execution deadlines, and repeated processing of partial work could amplify database contention
+- Shipped an Ember admin interface for adding and updating billing contracts; wrote 17 acceptance tests covering creation, updates, field validation, and duplicate-order errors
