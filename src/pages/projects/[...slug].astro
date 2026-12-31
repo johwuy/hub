@@ -39,9 +39,9 @@ const { Content } = await render(project);
           {readingTime(project.body ?? "")}
         </div>
       </div>
-      <div class="animate font-display text-4xl leading-tight text-ink sm:text-5xl">
+      <h1 class="animate font-display text-4xl leading-tight text-ink sm:text-5xl">
         {project.data.title}
-      </div>
+      </h1>
       {(project.data.demoURL || project.data.repoURL) && (
         <nav class="animate flex gap-1">
           {project.data.demoURL && (
@@ -60,7 +60,7 @@ const { Content } = await render(project);
         </nav>
       )}
     </div>
-    <article class="animate">
+    <article class="animate markdown-content">
       <Content />
     </article>
   </Container>

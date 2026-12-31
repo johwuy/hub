@@ -67,6 +67,8 @@ As we developed the second scenario, I realized that several operations were use
 
 I asked Codex to extract those individual actions and make them accessible through a single entry point. The scenarios could then compose the same actions. I hadn't designed this interface upfront; its structure emerged from the tests I wanted to run.
 
+*Harness update. The commands below show the harness used for this experiment. In the current [Endure](/projects/endure/) harness, read `manager.log` and `worker-*.log` under `/tmp/endure-outage-$(id -u)/`. Use `disconnect-worker` and `reconnect-worker` with the same worker ID to replay the outage.*
+
 ### Starting a test session
 
 Starting a manager and two workers is one command:

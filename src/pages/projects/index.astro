@@ -13,9 +13,7 @@ const projects = (await getCollection("projects"))
 <PageLayout title={PROJECTS.TITLE} description={PROJECTS.DESCRIPTION}>
   <Container>
     <div class="space-y-10">
-      <div class="animate font-display text-4xl leading-none text-ink">
-        Projects
-      </div>
+      <h1 class="animate font-display text-4xl leading-none text-ink">{PROJECTS.TITLE}</h1>
       <ul class="animate divide-y divide-line border-y border-line">
         {
           projects.map((project) => (

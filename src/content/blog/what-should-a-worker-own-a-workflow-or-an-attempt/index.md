@@ -1,9 +1,11 @@
 ---
 title: "What Should a Worker Own: a Workflow or an Attempt?"
-description: "Endure already has the history it needs to retry a workflow in memory. Why give it up and read it from PostgreSQL again?"
+description: "I weighed keeping workflow history in memory across retries against releasing the run and reloading its history from PostgreSQL."
 date: "12/25/2026"
 draft: false
 ---
+
+*Update, December 31, 2026. This article describes an earlier Endure prototype. The current implementation focuses on run assignment and handoff. See the [Endure project page](/projects/endure/) for its development status.*
 
 *I'm building Endure, a lightweight durable execution engine written in Go and backed by PostgreSQL. Inspired by Temporal and Cadence, I'm using the project to explore how workflows recover from failures.*
 
