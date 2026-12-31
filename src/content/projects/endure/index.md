@@ -27,5 +27,8 @@ Workflow execution and replay are future work. A worker can keep running during 
 
 ## Engineering journal
 
+- [Who Needs to Know a Worker Is Idle?](/blog/who-needs-to-know-a-worker-is-idle/) explains why workers ask for work and the manager chooses which run they get.
+- [How I Decide Which Run a Worker Gets](/blog/how-i-decide-which-run-a-worker-gets/) explains how Endure determines which runs are eligible for assignment and orders them in the queue.
+- [What a Heartbeat Does in Endure](/blog/what-a-heartbeat-does-in-endure/) explains how the manager tracks worker liveness and how workers check whether they still own their runs.
 - [What Should a Worker Own: a Workflow or an Attempt?](/blog/what-should-a-worker-own-a-workflow-or-an-attempt/) covers the trade-off between retrying in place and returning work to the scheduler in an earlier prototype.
 - [Making Development Environments Agent-First with tmux](/blog/making-development-environments-agent-first-with-tmux/) walks through a test that disconnects a worker and checks whether the same process resumes heartbeating.
