@@ -3,6 +3,7 @@ title: "Making Development Environments Agent-First with tmux"
 description: "How I used tmux and reusable test scripts to give a coding agent control over a running distributed system and a way to verify its own work."
 date: "12/28/2026"
 draft: false
+featured: true
 ---
 
 During my internship at IBM, a coding agent could help me make a backend change, but I still had to start the proxy for our testing environment, push my changes, and invoke the gRPC endpoint myself to see whether it worked.

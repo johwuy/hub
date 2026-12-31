@@ -3,6 +3,7 @@ title: "How Operating Systems Fundamentals Helped Me Investigate a Workflow Fail
 description: "How familiar operating systems concepts gave me questions to ask while investigating an unfamiliar workflow system."
 date: "09/13/2026"
 draft: false
+featured: true
 ---
 
 During my internship, I helped investigate a billing workflow that had stopped making reliable progress.

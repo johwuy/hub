@@ -1,61 +1,53 @@
 ---
-import { type CollectionEntry, getCollection } from "astro:content";
+import { getCollection } from "astro:content";
 import PageLayout from "@layouts/PageLayout.astro";
 import Container from "@components/Container.astro";
 import ArrowCard from "@components/ArrowCard.astro";
-import { BLOG } from "@consts";
+import Link from "@components/Link.astro";
+import { SITE } from "@consts";
 
-const data = (await getCollection("blog"))
-  .filter(post => !post.data.draft)
-  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+const [posts, projects] = await Promise.all([
+  getCollection("blog", ({ data }) => !data.draft && data.featured),
+  getCollection("projects", ({ data }) => !data.draft && data.featured),
+]);
 
-type Acc = {
-  [year: string]: CollectionEntry<"blog">[];
-}
-
-const posts = data.reduce((acc: Acc, post) => {
-    const year = post.data.date.getFullYear().toString();
-    if (!acc[year]) {
-      acc[year] = [];
-    }
-    acc[year].push(post);
-    return acc;
-  }, {});
-
-const years = Object.keys(posts).sort((a, b) => parseInt(b) - parseInt(a));
+const featuredProjects = projects.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+const featuredWriting = posts.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
 ---
 
-<PageLayout title={BLOG.TITLE} description={BLOG.DESCRIPTION}>
+<PageLayout description="Projects and writing by Johnny Wu on backend infrastructure, reliability, and developer tooling.">
   <Container>
-    <div class="space-y-10">
-      <div class="animate space-y-2">
-        <div class="font-display text-3xl leading-tight text-ink">
-          Blog
-        </div>
-        <p class="max-w-md text-sm leading-relaxed text-muted">
-          Notes on software engineering, system design, and building maintainable products.
+    <div class="space-y-12">
+      <section class="animate space-y-3" aria-labelledby="profile-title">
+        <h1 id="profile-title" class="font-display text-5xl leading-none text-ink sm:text-6xl">
+          {SITE.NAME}
+        </h1>
+        <p class="max-w-lg text-base leading-relaxed text-muted">
+          I'm a software engineer interested in backend infrastructure, distributed systems, and developer tooling. I worked on <Link href="/work/">HCP Billing at HashiCorp</Link>.
         </p>
-      </div>
-      <div class="space-y-4">
-        {years.map(year => (
-          <section class="animate space-y-3">
-            <div class="font-display text-xl text-ink">
-              {year}
-            </div>
-            <div>
-              <ul class="divide-y divide-line border-y border-line">
-                {
-                  posts[year].map((post) => (
-                    <li>
-                      <ArrowCard entry={post}/>
-                    </li>
-                  ))
-                }
-              </ul>
-            </div>
-          </section>
-        ))}
-      </div>
+      </section>
+
+      {featuredWriting.length > 0 && (
+        <section class="animate space-y-3" aria-labelledby="featured-writing-title">
+          <h2 id="featured-writing-title" class="font-display text-3xl leading-tight text-ink">Featured Writing</h2>
+          <ul class="divide-y divide-line border-y border-line">
+            {featuredWriting.map(post => (
+              <li><ArrowCard entry={post} /></li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {featuredProjects.length > 0 && (
+        <section class="animate space-y-3" aria-labelledby="featured-projects-title">
+          <h2 id="featured-projects-title" class="font-display text-3xl leading-tight text-ink">Featured Projects</h2>
+          <ul class="divide-y divide-line border-y border-line">
+            {featuredProjects.map(project => (
+              <li><ArrowCard entry={project} /></li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   </Container>
 </PageLayout>

@@ -1,16 +1,38 @@
 ---
+import { type CollectionEntry, getCollection } from "astro:content";
 import PageLayout from "@layouts/PageLayout.astro";
 import Container from "@components/Container.astro";
-import Link from "@components/Link.astro";
+import ArrowCard from "@components/ArrowCard.astro";
+import { BLOG } from "@consts";
+
+const posts = (await getCollection("blog", ({ data }) => !data.draft))
+  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+const postsByYear = new Map<number, CollectionEntry<"blog">[]>();
+
+for (const post of posts) {
+  const year = post.data.date.getFullYear();
+  const yearPosts = postsByYear.get(year) ?? [];
+  yearPosts.push(post);
+  postsByYear.set(year, yearPosts);
+}
 ---
 
-<PageLayout title="Redirecting..." description="Redirecting to blog">
+<PageLayout title={BLOG.TITLE} description={BLOG.DESCRIPTION}>
   <Container>
-    <p class="animate">
-      <Link href="/">Go to blog</Link>
-    </p>
-    <script>
-      window.location.href = "/";
-    </script>
+    <div class="space-y-10">
+      <h1 class="animate font-display text-4xl leading-none text-ink">{BLOG.TITLE}</h1>
+      <div class="space-y-6">
+        {[...postsByYear].map(([year, yearPosts]) => (
+          <section class="animate space-y-3">
+            <h2 class="font-display text-xl text-ink">{year}</h2>
+            <ul class="divide-y divide-line border-y border-line">
+              {yearPosts.map(post => (
+                <li><ArrowCard entry={post} /></li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </div>
   </Container>
 </PageLayout>

@@ -2,6 +2,7 @@
 title: Endure
 description: A durable execution engine in development, built with Go and PostgreSQL.
 date: "2026-12-31"
+featured: true
 ---
 
 **In development · Go · PostgreSQL**

@@ -15,6 +15,7 @@ const blog = defineCollection({
     description: z.string(),
     date: z.coerce.date(),
     draft: z.boolean().optional(),
+    featured: z.boolean().default(false),
     tableOfContents: z.boolean().default(true),
   }),
 });
@@ -36,6 +37,7 @@ const projects = defineCollection({
     description: z.string(),
     date: z.coerce.date(),
     draft: z.boolean().optional(),
+    featured: z.boolean().default(false),
     demoURL: z.string().optional(),
     repoURL: z.string().optional(),
   }),

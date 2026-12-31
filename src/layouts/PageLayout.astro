@@ -5,17 +5,18 @@ import Footer from "@components/Footer.astro";
 import { SITE } from "@consts";
 
 type Props = {
-  title: string;
+  title?: string;
   description: string;
 };
 
 const { title, description } = Astro.props;
+const pageTitle = title ? `${title} | ${SITE.NAME}` : SITE.NAME;
 ---
 
 <!doctype html>
 <html lang="en">
   <head>
-    <Head title={`${title} | ${SITE.NAME}`} description={description} />
+    <Head title={pageTitle} description={description} />
   </head>
   <body>
     <Header />
